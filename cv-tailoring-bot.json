@@ -1,0 +1,450 @@
+{
+  "name": "CV Tailoring Bot",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        0
+      ],
+      "id": "39582954-3d3b-4ebb-9615-dc6a396d6a7b",
+      "name": "Telegram Trigger",
+      "webhookId": "2c84fa6b-20aa-4e25-9c02-66cbcad1a1ed",
+      "credentials": {
+        "telegramApi": {
+          "id": "i4SaDvyn0mrKEcMS",
+          "name": "Giridhar CV Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const ALLOWED_CHAT_ID = ''; // put your chat ID here later to lock the bot to you\n\nconst msg = $json.message || {};\nconst chatId = String(msg.chat?.id ?? '');\nconst text = (msg.text || '').trim();\n\nif (ALLOWED_CHAT_ID && chatId !== ALLOWED_CHAT_ID) {\n  return [];\n}\n\nconst urlMatch = text.match(/https?:\\/\\/[^\\s<>\"]+/i);\nif (urlMatch) return [{ json: { mode: 'url', url: urlMatch[0], chatId } }];\nif (text.length > 300) return [{ json: { mode: 'text', jdText: text.slice(0, 8000), chatId } }];\nreturn [{ json: { mode: 'help', chatId } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "027f8ea6-93f3-4a23-8e5f-8cfc27f54d6f",
+      "name": "Parse message"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "bd90ae19-931a-4270-9846-5a0b6cf0192e",
+              "leftValue": "={{ $json.mode }}",
+              "rightValue": "url",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        0
+      ],
+      "id": "f3111ce5-ef25-46f1-900b-aaa838ea084c",
+      "name": "Is it a link?"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/124.0 Safari/537.36"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        -96
+      ],
+      "id": "61064aaf-cdad-4619-ad40-b68278449728",
+      "name": "Fetch job page",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const html = String($json.data || '');\nconst chatId = $('Parse message').first().json.chatId;\n\nconst decode = s => s.replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<')\n  .replace(/&gt;/g,'>').replace(/&quot;/g,'\"').replace(/&#39;/g,\"'\");\nconst htmlToText = h => decode(\n  h.replace(/<(script|style|noscript|svg|head|nav|footer|header)[\\s\\S]*?<\\/\\1>/gi,' ')\n   .replace(/<br\\s*\\/?>|<\\/(p|div|li|h[1-6])>/gi,'\\n')\n   .replace(/<[^>]+>/g,' ')\n).replace(/[ \\t]+/g,' ').replace(/\\n\\s*\\n+/g,'\\n').trim();\n\nlet jdText = '';\n\n// 1) Most job sites hide a structured \"JobPosting\" in the page. Try that first.\nfor (const m of html.matchAll(/<script[^>]*application\\/ld\\+json[^>]*>([\\s\\S]*?)<\\/script>/gi)) {\n  try {\n    const data = JSON.parse(m[1].trim());\n    const items = Array.isArray(data) ? data : (data['@graph'] || [data]);\n    const job = items.find(i => [].concat(i['@type']).includes('JobPosting'));\n    if (job) {\n      jdText = `Job title: ${job.title || ''}\\nCompany: ${job.hiringOrganization?.name || ''}\\n`\n             + htmlToText(decode(job.description || ''));\n      break;\n    }\n  } catch (e) {}\n}\n\n// 2) Otherwise use the whole page as text\nif (jdText.length < 400) jdText = htmlToText(html);\n\njdText = jdText.slice(0, 8000);\nreturn [{ json: { chatId, jdText, readable: jdText.length >= 400 } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        -96
+      ],
+      "id": "c92b759d-6e32-498f-9e35-a0a0e7f4403a",
+      "name": "Clean page"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "9079b1ef-a8d7-4ad4-bbc9-bc70f4a295d4",
+              "leftValue": "={{ $json.readable }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1120,
+        -96
+      ],
+      "id": "bac1d05c-f066-4c43-9fc5-6b6139e734fa",
+      "name": "Page readable?"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Clean page').item.json.chatId }}",
+        "text": "I couldn't read that page (LinkedIn, Indeed and some sites block bots). Please copy the job description and paste it here as a message instead.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1344,
+        0
+      ],
+      "id": "0fd008a6-0a2c-41c3-8b35-53a352060414",
+      "name": "Ask to paste text",
+      "webhookId": "5d3335a6-2ef4-4eeb-9c2d-391f6e078f9f",
+      "credentials": {
+        "telegramApi": {
+          "id": "i4SaDvyn0mrKEcMS",
+          "name": "Giridhar CV Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "fa25042a-ed4e-42c9-90d9-618fc57710b5",
+              "leftValue": "={{ $json.mode }}",
+              "rightValue": "text",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        672,
+        96
+      ],
+      "id": "cf7461b0-d679-4d29-97b6-dc0a75518477",
+      "name": "Pasted job text?"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "Hi! Send me a job ad link, or paste the full job description, and I'll tell you which of your skills to highlight and draft a cover letter paragraph.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        192
+      ],
+      "id": "ebfdccd8-b770-4700-bf07-c72693015d97",
+      "name": "Send help",
+      "webhookId": "8d8e4d15-e633-4ba4-9013-c058f121e740",
+      "credentials": {
+        "telegramApi": {
+          "id": "i4SaDvyn0mrKEcMS",
+          "name": "Giridhar CV Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const MY_CV = `\nPASTE YOUR CV HERE AS PLAIN TEXT\n`;\n\nconst { jdText, chatId } = $json;\n\nconst system = `You are a careful UK careers adviser. Use ONLY facts in the CV.\nNever invent experience, numbers or skills. If the job needs something the CV\ndoesn't show, list it as a gap. British English. Plain text, no ** or #.\nKeep it under 2500 characters.`;\n\nconst user = `JOB DESCRIPTION:\n\"\"\"${jdText}\"\"\"\n\nMY CV:\n\"\"\"${MY_CV}\"\"\"\n\nReply in exactly this format:\n\nROLE: <job title> at <company>\nMATCH: <score>/10 - <one sentence why>\n\nSKILLS TO HIGHLIGHT:\n- <skill/project from my CV> -> <job requirement it answers>\n(5 to 7 bullets)\n\nGAPS TO ADDRESS:\n- <missing requirement> -> <quick way to cover it>\n(2 to 3 bullets)\n\nKEYWORDS TO MIRROR:\n<6 to 10 exact phrases from the ad, comma separated>\n\nCOVER LETTER PARAGRAPH:\n<120 to 160 words, first person, specific to this role, only from my CV>`;\n\nreturn [{ json: { chatId, messages: [\n  { role: 'system', content: system },\n  { role: 'user', content: user },\n] } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        -192
+      ],
+      "id": "c6b3fef3-01cd-459a-adc8-1241b50a4878",
+      "name": "Build prompt"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:11434/api/chat",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'qwen3:8b', stream: false, think: false, keep_alive: 0, messages: $json.messages, options: { temperature: 0.4, num_ctx: 8192 } }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1568,
+        -192
+      ],
+      "id": "c5d25770-88e9-48ca-a453-1b41c4fa6dbf",
+      "name": "Ask LLM",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const chatId = $('Build prompt').first().json.chatId;\nlet text = $json.message?.content || '';\nif (!text) text = 'Sorry, the AI step failed. Is Ollama running? (check the llama icon in your menu bar)';\ntext = text.replace(/<think>[\\s\\S]*?<\\/think>/g, '');  // remove Qwen3's thinking, just in case\ntext = text.replace(/\\*\\*/g, '').trim();\nif (text.length > 4000) text = text.slice(0, 3990) + '\\n...';\nreturn [{ json: { chatId, text } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        -192
+      ],
+      "id": "f853c88c-c7d2-4821-8e48-ea6c648cb95c",
+      "name": "Format reply"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Build prompt').item.json.chatId }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2016,
+        -192
+      ],
+      "id": "8af66a5c-dac9-48f6-a8f8-35420ee3ac0c",
+      "name": "Send result",
+      "webhookId": "14e7de08-257f-4af4-8144-e347910e08d3",
+      "credentials": {
+        "telegramApi": {
+          "id": "i4SaDvyn0mrKEcMS",
+          "name": "Giridhar CV Bot"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Parse message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse message": {
+      "main": [
+        [
+          {
+            "node": "Is it a link?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is it a link?": {
+      "main": [
+        [
+          {
+            "node": "Fetch job page",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pasted job text?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch job page": {
+      "main": [
+        [
+          {
+            "node": "Clean page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean page": {
+      "main": [
+        [
+          {
+            "node": "Page readable?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Page readable?": {
+      "main": [
+        [
+          {
+            "node": "Build prompt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ask to paste text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pasted job text?": {
+      "main": [
+        [
+          {
+            "node": "Build prompt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send help",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build prompt": {
+      "main": [
+        [
+          {
+            "node": "Ask LLM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask LLM": {
+      "main": [
+        [
+          {
+            "node": "Format reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format reply": {
+      "main": [
+        [
+          {
+            "node": "Send result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "b4fd50eb-81cd-452a-8b12-d43ee0037150",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "ebb178721300e93e8978ba9d3f5b0bed9a40e3afca678b6ae8592f41cfeb2ebe"
+  },
+  "nodeGroups": [],
+  "id": "fdxvg8aDl7RRMuN9",
+  "tags": []
+}
