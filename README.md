@@ -10,9 +10,9 @@ A Telegram bot that helps me tailor my CV to each job I apply for. I send it a j
 
 The model is free and runs locally through Ollama, so my CV is never sent to a cloud AI service.
 
-![Workflow](screenshots/Workflow.png)
+![Workflow](Screenshot/Workflow.png)
 
-![Bot reply](screenshots/Working.png)
+![Bot reply](Screenshot/Working.png)
 
 ## How it works
 
